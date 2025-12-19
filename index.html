@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>💸 Expense Tracker</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --bg:#020617;
+  --glass:rgba(255,255,255,.04);
+  --border:#1e293b;
+  --text:#e5e7eb;
+  --muted:#94a3b8;
+  --primary:#22c55e;
+  --danger:#dc2626;
+  --edit:#2563eb;
+}
+
+body{
+  font-family:Cairo;
+  background:radial-gradient(circle at top,#020617,#000);
+  color:var(--text);
+  min-height:100vh;
+  padding:40px;
+}
+
+h1{
+  text-align:center;
+  margin-bottom:25px;
+  animation:fadeDown .7s ease;
+}
+
+.app{
+  max-width:520px;
+  margin:auto;
+  background:var(--glass);
+  border:1px solid var(--border);
+  backdrop-filter:blur(16px);
+  padding:28px;
+  border-radius:26px;
+  box-shadow:0 30px 80px rgba(0,0,0,.7);
+  animation:scaleIn .6s ease;
+}
+
+input,select,button{
+  width:100%;
+  padding:13px;
+  margin-bottom:12px;
+  border-radius:14px;
+  border:1px solid var(--border);
+  background:transparent;
+  color:var(--text);
+  font-family:Cairo;
+}
+
+input:focus,select:focus{
+  outline:none;
+  border-color:var(--primary);
+}
+
+button{
+  background:linear-gradient(135deg,var(--primary),#16a34a);
+  font-weight:700;
+  border:none;
+  cursor:pointer;
+  transition:.3s;
+}
+
+button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 30px rgba(34,197,94,.4);
+}
+
+.total{
+  text-align:center;
+  margin:20px 0;
+  font-size:1.2rem;
+  color:#86efac;
+}
+
+.expense{
+  background:var(--glass);
+  border:1px solid var(--border);
+  padding:16px;
+  border-radius:18px;
+  margin-top:14px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  animation:slideUp .4s ease both;
+}
+
+.expense small{color:var(--muted)}
+
+.actions button{
+  width:auto;
+  margin:0 2px;
+  padding:6px 10px;
+  border-radius:10px;
+}
+
+.delete{
+  background:var(--danger);
+}
+
+.edit{
+  background:var(--edit);
+}
+
+@keyframes fadeDown{
+  from{opacity:0;transform:translateY(-20px)}
+  to{opacity:1}
+}
+@keyframes scaleIn{
+  from{opacity:0;transform:scale(.9)}
+  to{opacity:1}
+}
+@keyframes slideUp{
+  from{opacity:0;transform:translateY(20px)}
+  to{opacity:1}
+}
+</style>
+</head>
+
+<body>
+
+<h1>💸 Expense Tracker</h1>
+
+<div class="app">
+  <input id="title" placeholder="اسم المصروف">
+  <input id="amount" type="number" placeholder="المبلغ">
+
+  <select id="category">
+    <option value="food">🍔 أكل</option>
+    <option value="transport">🚕 مواصلات</option>
+    <option value="bills">💡 فواتير</option>
+    <option value="shopping">🛍 شوبينج</option>
+    <option value="other">📦 أخرى</option>
+  </select>
+
+  <button id="addBtn">➕ إضافة</button>
+
+  <div class="total" id="total">الإجمالي: 0 جنيه</div>
+  <div id="list"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+const sb = supabase.createClient(
+  "https://kihbsardqfnowbnzixtb.supabase.co",
+  "sb_publishable_YX_CfiX-N3SH7_5oth5Ywg_PfivPKWt"
+);
+
+const titleInput = document.getElementById('title');
+const amountInput = document.getElementById('amount');
+const categoryInput = document.getElementById('category');
+const list = document.getElementById('list');
+const totalEl = document.getElementById('total');
+const addBtn = document.getElementById('addBtn');
+
+let editId = null;
+
+async function loadExpenses(){
+  const { data } = await sb
+    .from('expenses')
+    .select('*')
+    .order('id',{ ascending:false });
+
+  list.innerHTML='';
+  let total = 0;
+
+  data.forEach((e,i)=>{
+    total += Number(e.amount);
+
+    const div = document.createElement('div');
+    div.className='expense';
+    div.style.animationDelay = `${i*0.05}s`;
+
+    div.innerHTML = `
+      <div>
+        <strong>${e.title}</strong><br>
+        <small>${e.category}</small>
+      </div>
+      <div class="actions">
+        ${e.amount} جنيه
+        <button class="edit">✏️</button>
+        <button class="delete">🗑</button>
+      </div>
+    `;
+
+    div.querySelector('.delete').onclick = ()=>deleteExpense(e.id);
+
+    div.querySelector('.edit').onclick = ()=>{
+      titleInput.value = e.title;
+      amountInput.value = e.amount;
+      categoryInput.value = e.category;
+      editId = e.id;
+      addBtn.textContent = '💾 حفظ التعديل';
+    };
+
+    list.appendChild(div);
+  });
+
+  totalEl.textContent = `الإجمالي: ${total} جنيه`;
+}
+
+async function addExpense(){
+  if(!titleInput.value || !amountInput.value) return;
+
+  if(editId){
+    await sb.from('expenses')
+      .update({
+        title:titleInput.value,
+        amount:amountInput.value,
+        category:categoryInput.value
+      })
+      .eq('id',editId);
+
+    editId = null;
+    addBtn.textContent = '➕ إضافة';
+  }else{
+    await sb.from('expenses').insert({
+      title:titleInput.value,
+      amount:amountInput.value,
+      category:categoryInput.value
+    });
+  }
+
+  titleInput.value='';
+  amountInput.value='';
+  loadExpenses();
+}
+
+async function deleteExpense(id){
+  await sb.from('expenses').delete().eq('id',id);
+  loadExpenses();
+}
+
+addBtn.onclick = addExpense;
+loadExpenses();
+</script>
+
+</body>
+</html>
